@@ -111,7 +111,7 @@ E-Commerce-MicroServices/
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/<YOUR_USERNAME>/E-Commerce-MicroServices.git
+git clone https://github.com/seifhesham2/E-Commerce-MicroServices.git
 cd E-Commerce-MicroServices
 
 # 2. Start all services
