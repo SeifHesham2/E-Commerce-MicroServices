@@ -1,0 +1,4 @@
+CREATE TABLE inventory (
+    id BINARY(16) NOT NULL PRIMARY KEY,
+    quantity INT NOT NULL DEFAULT 0
+);

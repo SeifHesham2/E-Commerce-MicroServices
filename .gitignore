@@ -1,0 +1,62 @@
+# ===========================
+# Java / Maven
+# ===========================
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.logs
+*.iml
+
+# Maven wrapper
+.mvn/
+mvnw
+mvnw.cmd
+
+# ===========================
+# Spring Boot
+# ===========================
+application-local.yml
+application-local.properties
+*.pid
+
+# ===========================
+# IDE files
+# ===========================
+.idea/
+*.ipr
+*.iws
+.vscode/
+*.code-workspace
+.classpath
+.project
+.settings/
+*.launch
+*.factorypath
+
+# ===========================
+# Docker
+# ===========================
+.docker/
+
+# ===========================
+# OS files
+# ===========================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===========================
+# Logs
+# ===========================
+logs/
+*.log
+*.log.*
+
+# ===========================
+# Sensitive / env files
+# ===========================
+.env
+.env.*
+*.secret

@@ -1,0 +1,251 @@
+version: "3.9"
+
+services:
+
+  # ─────────────────────────────────────────
+  #  INFRASTRUCTURE
+  # ─────────────────────────────────────────
+
+  mysql-db:
+    image: mysql:8
+    container_name: mysql-db
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./db-init/auth-db-init.sql:/docker-entrypoint-initdb.d/01-auth.sql
+      - ./db-init/product-db-init.sql:/docker-entrypoint-initdb.d/02-product.sql
+      - ./db-init/inventory-db-init.sql:/docker-entrypoint-initdb.d/03-inventory.sql
+      - ./db-init/order-db-init.sql:/docker-entrypoint-initdb.d/04-order.sql
+    networks:
+      - micro-net
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot" ]
+      interval: 10s
+      timeout: 20s
+      retries: 10
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - micro-net
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ─────────────────────────────────────────
+  #  SERVICE DISCOVERY
+  # ─────────────────────────────────────────
+
+  eureka-server:
+    build:
+      context: ./Eureka-Server
+      dockerfile: Dockerfile
+    container_name: eureka-server
+    image: shopflow/eureka-server:latest
+    ports:
+      - "8761:8761"
+    networks:
+      - micro-net
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -qO- http://localhost:8761/actuator/health || exit 1" ]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+  # ─────────────────────────────────────────
+  #  MICROSERVICES
+  # ─────────────────────────────────────────
+
+  auth-service:
+    build:
+      context: ./Auth-Service/Auth_Service/Auth_Service
+      dockerfile: Dockerfile
+    container_name: auth-service
+    image: shopflow/auth-service:latest
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-db:3306/auth_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      JWT_SECRET: "CHANGE_ME_TO_A_LONG_SECRET_KEY_AT_LEAST_32_CHARS_123456"
+    networks:
+      - micro-net
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD-SHELL", "sh -c 'nc -z localhost 8081'" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  product-service:
+    build:
+      context: ./Product-Service/product-service
+      dockerfile: Dockerfile
+    container_name: product-service
+    image: shopflow/product-service:latest
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-db:3306/product_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+    networks:
+      - micro-net
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD-SHELL", "sh -c 'nc -z localhost 8082'" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  inventory-service:
+    build:
+      context: ./Inventory-Service/inventory-service
+      dockerfile: Dockerfile
+    container_name: inventory-service
+    image: shopflow/inventory-service:latest
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-db:3306/inventory_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+    networks:
+      - micro-net
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD-SHELL", "sh -c 'nc -z localhost 8083'" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  order-service:
+    build:
+      context: ./Order-Service/order-service
+      dockerfile: Dockerfile
+    container_name: order-service
+    image: shopflow/order-service:latest
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-db:3306/order_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+    networks:
+      - micro-net
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD-SHELL", "sh -c 'nc -z localhost 8084'" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  # ─────────────────────────────────────────
+  #  API GATEWAY
+  # ─────────────────────────────────────────
+
+  api-gateway:
+    build:
+      context: ./Api-Gateway/ApiGateway/demo
+      dockerfile: Dockerfile
+    container_name: api-gateway
+    image: shopflow/api-gateway:latest
+    ports:
+      - "8080:8080"
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      JWT_SECRET: "CHANGE_ME_TO_A_LONG_SECRET_KEY_AT_LEAST_32_CHARS_123456"
+    networks:
+      - micro-net
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      product-service:
+        condition: service_healthy
+      inventory-service:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health || exit 1" ]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # ─────────────────────────────────────────
+  #  FRONTEND
+  # ─────────────────────────────────────────
+
+  frontend:
+    build:
+      context: ./Frontend
+      dockerfile: Dockerfile
+    container_name: frontend
+    image: shopflow/frontend:latest
+    ports:
+      - "3000:80"
+    networks:
+      - micro-net
+    depends_on:
+      - api-gateway
+
+# ─────────────────────────────────────────
+#  VOLUMES & NETWORKS
+# ─────────────────────────────────────────
+
+volumes:
+  mysql-data:
+  redis-data:
+
+
+networks:
+  micro-net:
+    driver: bridge
